@@ -11,6 +11,8 @@ from ebAlert.core.config import settings
 log = create_logger(__name__)
 
 WANTED_AD_PATTERN = re.compile(r"^\s*suche\b", re.IGNORECASE)
+USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
 
 
 def parse_price(price: str) -> Optional[float]:
@@ -102,6 +104,8 @@ class EbayItem:
 
 
 class EbayItemFactory:
+    source = "kleinanzeigen"
+
     def __init__(self, link, session: requests.Session = None):
         self.link = link
         self.session = session or requests.Session()
@@ -121,10 +125,7 @@ class EbayItemFactory:
             self.item_list = []
 
     def get_webpage(self) -> str:
-        custom_header = {
-            "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                           "(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
-        }
+        custom_header = {"user-agent": USER_AGENT}
         try:
             response = self.session.get(self.link, headers=custom_header, timeout=15)
         except requests.RequestException as exc:

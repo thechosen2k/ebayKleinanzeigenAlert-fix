@@ -43,6 +43,17 @@ No API required - Only URL of the query.
 * ```ebAlert links -a "https://www.ebay...k0l9354r20"```  This assumes that you just had a look through the web page already, so no notification will be send. 
 * Typically, this would be run as a cron job on an hourly basis.
 
+### Vinted (vinted.de)
+Paste a normal Vinted search URL from your browser, same as for Kleinanzeigen:
+
+```sh
+ebAlert links -a "https://www.vinted.de/catalog?search_text=sony%20wm-ex&status_ids[]=1&price_to=80"
+```
+
+* Search text, price range, category (`catalog`) and condition (`status_ids`) filters are translated for Vinted's internal API. Other filters (brand, size, color) are not supported yet; `links -a` prints a warning listing them. Put the brand into the search text instead.
+* Results are always sorted newest first. `links -a` prints the API URL and the total hit count so you can check that your filters took effect.
+* Vinted has no public API, is protected by Cloudflare and its terms forbid automated access. Requests are anonymous (no login), but your IP can be blocked temporarily. If every Vinted fetch fails for two runs in a row you get a Telegram warning.
+
 ## Requirements
 * A telegram bot API token and your personal conversation id
 * Python 3

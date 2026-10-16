@@ -1,6 +1,7 @@
 import sys
 from random import randint
 from time import sleep
+from urllib.parse import urlsplit
 
 import requests
 from sqlalchemy.orm import Session
@@ -9,7 +10,7 @@ from ebAlert import create_logger
 from ebAlert.core import healthcheck
 from ebAlert.crud.base import crud_link, get_session
 from ebAlert.crud.post import crud_post
-from ebAlert.ebayscrapping import ebayclass
+from ebAlert.ebayscrapping import ebayclass, vintedclass
 from ebAlert.telegram.telegramclass import telegram
 
 log = create_logger(__name__)
@@ -72,7 +73,12 @@ def links(show, remove, clear, url, init):
                 print("<< Link already exists")
             else:
                 crud_link.create({"link": url}, db)
-                ebay_items = ebayclass.EbayItemFactory(url)
+                ebay_items = make_factory(url)
+                if isinstance(ebay_items, vintedclass.VintedItemFactory):
+                    print("API URL: {}\nTotal hits: {}".format(ebay_items.api_url, ebay_items.total_entries))
+                    if ebay_items.ignored_params:
+                        print("WARNING - filters not applied (unsupported): {}".format(
+                            ", ".join(ebay_items.ignored_params)))
                 crud_post.add_items_to_db(db=db, items=ebay_items.item_list)
                 print("<< Link and post added to the database")
         elif init:
@@ -81,19 +87,26 @@ def links(show, remove, clear, url, init):
             print("<< Database initialized")
 
 
+def make_factory(link: str, session: requests.Session = None):
+    if "vinted." in urlsplit(link).netloc:
+        return vintedclass.VintedItemFactory(link, session=session)
+    return ebayclass.EbayItemFactory(link, session=session)
+
+
 def get_all_post(db: Session, telegram_message=False):
     links = crud_link.get_all(db=db)
     if links:
         session = requests.Session()
-        total_fetched = 0
-        total_empty = 0
+        stats = {}  # source -> [total, failed, empty]
         for link_model in links:
             print("Processing link - id: {} - link: {} ".format(link_model.id, link_model.link))
-            post_factory = ebayclass.EbayItemFactory(link_model.link, session=session)
-            if post_factory.page_fetched:
-                total_fetched += 1
-                if post_factory.raw_item_count == 0:
-                    total_empty += 1
+            post_factory = make_factory(link_model.link, session=session)
+            source_stats = stats.setdefault(post_factory.source, [0, 0, 0])
+            source_stats[0] += 1
+            if not post_factory.page_fetched:
+                source_stats[1] += 1
+            elif post_factory.raw_item_count == 0:
+                source_stats[2] += 1
             new_items, price_drops = crud_post.add_items_to_db(db=db, items=post_factory.item_list)
             if telegram_message:
                 for item in new_items:
@@ -101,11 +114,12 @@ def get_all_post(db: Session, telegram_message=False):
                 for item, old_price in price_drops:
                     telegram.send_price_drop_message(item, old_price)
             sleep(randint(0, 40)/10)
-        if healthcheck.record_run(total_fetched, total_empty):
-            telegram.send_message(
-                f"Achtung: {total_empty} von {total_fetched} Links liefern in diesem Lauf 0 Treffer. "
-                f"Vermutlich hat sich die Kleinanzeigen-Seitenstruktur geaendert."
-            )
+        for source, (total, failed, empty) in stats.items():
+            if healthcheck.record_run(source, total, failed, empty):
+                telegram.send_message(
+                    f"Achtung ({source}): {failed} von {total} Abrufen fehlgeschlagen, {empty} lieferten "
+                    f"0 Treffer. Vermutlich Seitenaenderung oder IP-Sperre."
+                )
 
 
 if __name__ == "__main__":

@@ -6,6 +6,9 @@ from ebAlert.core.config import settings
 
 log = create_logger(__name__)
 
+# One bad run can be a network blip or a single 403, so require this many in a row.
+CONSECUTIVE_RUNS = 2
+
 
 def _load() -> dict:
     if os.path.exists(settings.HEALTH_FILE_LOCATION):
@@ -23,34 +26,37 @@ def _save(data: dict) -> None:
         json.dump(data, f)
 
 
-def record_run(total_fetched: int, total_empty: int) -> bool:
+def record_run(source: str, total: int, failed: int, empty: int) -> bool:
     """
-    Call once per full run with the aggregate results across all links.
+    Call once per run and source with the aggregate results over all of that source's links.
 
-    A single niche search can legitimately return zero items for days, so
-    that's not a useful per-link signal. A site redesign, on the other hand,
-    breaks the same selectors on every search page at once - so the useful
-    signal is the *fraction* of links that came back empty in one run.
+    A single niche search can legitimately return zero items for days, so that is not a useful
+    per-link signal. A site change or an IP block hits every link of a source at once, so the
+    signal is: every fetch failed, or (with enough links to judge) most fetches failed or came
+    back empty.
 
-    Returns True exactly once when that fraction crosses
-    HEALTH_EMPTY_RATIO_THRESHOLD, so the caller can send a single alert
-    instead of one every run while the problem persists.
+    Returns True exactly once per incident, after CONSECUTIVE_RUNS bad runs in a row, so the
+    caller can send a single alert instead of one every run while the problem persists.
     """
-    if total_fetched < settings.HEALTH_MIN_LINKS:
+    if total == 0:
         return False
 
-    ratio = total_empty / total_fetched
+    all_failed = failed == total
+    mostly_bad = (
+        total >= settings.HEALTH_MIN_LINKS
+        and (failed + empty) / total >= settings.HEALTH_EMPTY_RATIO_THRESHOLD
+    )
+
     data = _load()
-    already_alerted = data.get("alerted", False)
-
-    if ratio >= settings.HEALTH_EMPTY_RATIO_THRESHOLD:
-        if already_alerted:
-            return False
-        data["alerted"] = True
-        _save(data)
-        return True
-
-    if already_alerted:
-        data["alerted"] = False
-        _save(data)
-    return False
+    state = data.get(source) or {"streak": 0, "alerted": False}
+    fire = False
+    if all_failed or mostly_bad:
+        state["streak"] += 1
+        if state["streak"] >= CONSECUTIVE_RUNS and not state["alerted"]:
+            state["alerted"] = True
+            fire = True
+    else:
+        state = {"streak": 0, "alerted": False}
+    data[source] = state
+    _save(data)
+    return fire
