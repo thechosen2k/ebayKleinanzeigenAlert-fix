@@ -116,11 +116,9 @@ def get_all_post(db: Session, telegram_message=False):
                     telegram.send_price_drop_message(item, old_price)
             sleep(uniform(0, settings.REQUEST_DELAY_MAX))
         for source, (total, failed, empty) in stats.items():
-            if healthcheck.record_run(source, total, failed, empty):
-                telegram.send_message(
-                    f"Achtung ({source}): {failed} von {total} Abrufen fehlgeschlagen, {empty} lieferten "
-                    f"0 Treffer. Vermutlich Seitenaenderung oder IP-Sperre."
-                )
+            alert = healthcheck.record_run(source, total, failed, empty)
+            if alert:
+                telegram.send_message(healthcheck.alert_text(alert[0], source, failed, total, empty, alert[1]))
 
 
 if __name__ == "__main__":
