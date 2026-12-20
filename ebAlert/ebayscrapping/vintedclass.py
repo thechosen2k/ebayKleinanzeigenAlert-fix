@@ -4,13 +4,22 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import requests
 
-from ebAlert.ebayscrapping.ebayclass import USER_AGENT
+try:
+    from curl_cffi import requests as cffi_requests
+except ImportError:  # plain requests is blocked by Cloudflare, but keep the bot importable
+    cffi_requests = None
 
 URL_BASE = "https://www.vinted.de"
 API_URL = "https://api.vinted.de/svc-catalogue/items"
 
 # The API silently ignores the web-URL spellings (catalog[], status_ids[], ...) and returns
 # HTTP 200 with unfiltered results, so these have to be translated, not passed through.
+# Cloudflare blocks python-requests (and some browser fingerprints, e.g. chrome131) with a 403 challenge.
+# curl_cffi mimics a real browser TLS fingerprint; the profiles are tried in order on 403.
+IMPERSONATE_PROFILES = ["chrome", "firefox"]
+_sessions = {}  # profile -> curl_cffi session, shared by all Vinted links of one run (keeps cookies)
+_profile_index = 0  # first profile that worked is tried first for the following links
+
 ATTRIBUTE_PARAMS = {"catalog": "catalog", "catalog_ids": "catalog", "status_ids": "status"}
 PASSTHROUGH_PARAMS = {"search_text", "price_from", "price_to"}
 DROPPED_PARAMS = {"order", "page", "per_page", "time"}
@@ -84,12 +93,30 @@ class VintedItem:
         return f"{self.title}; {self.city}"
 
 
+def _session_for(profile: str):
+    if cffi_requests is None:
+        return _sessions.setdefault("requests", requests.Session())
+    return _sessions.setdefault(profile, cffi_requests.Session(impersonate=profile))
+
+
+def _fetch(api_url: str, profile: str):
+    """GET api_url with the given browser profile; (re)fetch the start page for the cookie when needed."""
+    session = _session_for(profile)
+    if "access_token_web" not in session.cookies:
+        session.get(URL_BASE + "/", timeout=15)
+    response = session.get(api_url, timeout=15)
+    if response.status_code in (401, 403):
+        session.get(URL_BASE + "/", timeout=15)
+        response = session.get(api_url, timeout=15)
+    return response
+
+
 class VintedItemFactory:
     source = "vinted"
 
-    def __init__(self, link, session: requests.Session = None):
+    def __init__(self, link, session=None):
+        # session is accepted for symmetry with EbayItemFactory but unused: Vinted needs curl_cffi sessions.
         self.link = link
-        self.session = session or requests.Session()
         self.api_url, self.ignored_params = translate_url(link)
         self.total_entries = None
         raw_items = self.get_items()
@@ -97,21 +124,18 @@ class VintedItemFactory:
         self.item_list = [VintedItem(raw) for raw in raw_items or []]
         self.raw_item_count = len(self.item_list)
 
-    def _get(self, url: str) -> requests.Response:
-        return self.session.get(url, headers={"user-agent": USER_AGENT}, timeout=15)
-
-    def _has_cookie(self) -> bool:
-        return any(cookie.name == "access_token_web" for cookie in self.session.cookies)
-
     def get_items(self) -> Optional[list]:
+        global _profile_index
+        profiles = IMPERSONATE_PROFILES if cffi_requests else ["requests"]
+        response = None
         try:
-            if not self._has_cookie():
-                self._get(URL_BASE + "/")
-            response = self._get(self.api_url)
-            if response.status_code in (401, 403):
-                self._get(URL_BASE + "/")
-                response = self._get(self.api_url)
-        except requests.RequestException as exc:
+            for offset in range(len(profiles)):
+                index = (_profile_index + offset) % len(profiles)
+                response = _fetch(self.api_url, profiles[index])
+                if response.status_code not in (401, 403):
+                    _profile_index = index
+                    break
+        except (requests.RequestException, OSError) as exc:  # curl_cffi errors derive from OSError-ish bases
             print(f"<< webpage fetching error for url: {self.link} ({exc})")
             return None
         if response.status_code != 200:

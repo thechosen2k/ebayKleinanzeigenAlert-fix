@@ -52,7 +52,7 @@ ebAlert links -a "https://www.vinted.de/catalog?search_text=sony%20wm-ex&status_
 
 * Search text, price range, category (`catalog`) and condition (`status_ids`) filters are translated for Vinted's internal API. Other filters (brand, size, color) are not supported yet; `links -a` prints a warning listing them. Put the brand into the search text instead.
 * Results are always sorted newest first. `links -a` prints the API URL and the total hit count so you can check that your filters took effect.
-* Vinted has no public API, is protected by Cloudflare and its terms forbid automated access. Requests are anonymous (no login), but your IP can be blocked temporarily. If every Vinted fetch fails for two runs in a row you get a Telegram warning.
+* Vinted has no public API, is protected by Cloudflare and its terms forbid automated access. Requests are anonymous (no login) and go through `curl_cffi` (browser TLS fingerprint; plain `requests` gets a Cloudflare 403 challenge), but your IP can be blocked temporarily. If every Vinted fetch fails for two runs in a row you get a Telegram warning.
 
 ## Requirements
 * A telegram bot API token and your personal conversation id
