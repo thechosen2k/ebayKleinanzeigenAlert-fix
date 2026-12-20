@@ -1,5 +1,5 @@
 import sys
-from random import randint
+from random import uniform
 from time import sleep
 from urllib.parse import urlsplit
 
@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from ebAlert import create_logger
 from ebAlert.core import healthcheck
+from ebAlert.core.config import settings
 from ebAlert.crud.base import crud_link, get_session
 from ebAlert.crud.post import crud_post
 from ebAlert.ebayscrapping import ebayclass, vintedclass
@@ -113,7 +114,7 @@ def get_all_post(db: Session, telegram_message=False):
                     telegram.send_formated_message(item)
                 for item, old_price in price_drops:
                     telegram.send_price_drop_message(item, old_price)
-            sleep(randint(0, 40)/10)
+            sleep(uniform(0, settings.REQUEST_DELAY_MAX))
         for source, (total, failed, empty) in stats.items():
             if healthcheck.record_run(source, total, failed, empty):
                 telegram.send_message(

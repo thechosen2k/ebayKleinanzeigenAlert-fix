@@ -27,6 +27,9 @@ class Settings:
     # broken selector (most/all links go to zero at once) from a quiet niche search.
     HEALTH_EMPTY_RATIO_THRESHOLD = float(os.environ.get("HEALTH_EMPTY_RATIO_THRESHOLD") or 0.5)
     HEALTH_MIN_LINKS = int(os.environ.get("HEALTH_MIN_LINKS") or 5)
+    # Random pause (0..max seconds) between two links. A fetch itself takes ~0.6 s, so this pause
+    # is most of the run time; raise it if Kleinanzeigen/Vinted start answering 403/429.
+    REQUEST_DELAY_MAX = float(os.environ.get("REQUEST_DELAY_MAX") or 1.5)
 
 
 settings = Settings()
