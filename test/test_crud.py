@@ -73,9 +73,10 @@ def test_crud_base_clear_database(db):
 
 
 def test_crud_post_add_list_items(db):
-    items = [type('test', (), {"id": i})() for i in range(1, 5)]
-    result = crud_post.add_items_to_db(items=items, db=db)
-    assert len(result) == 4
+    items = [type('test', (), {"id": i, "title": f"title_{i}", "price": "1 €", "link": f"link_{i}"})()
+             for i in range(1, 5)]
+    new_items, price_drops = crud_post.add_items_to_db(items=items, db=db)
+    assert len(new_items) == 4 and price_drops == []
     assert len(db.execute(select(EbayPost)).scalars().all()) == 8
 
 

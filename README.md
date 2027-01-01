@@ -43,6 +43,22 @@ No API required - Only URL of the query.
 * ```ebAlert links -a "https://www.ebay...k0l9354r20"```  This assumes that you just had a look through the web page already, so no notification will be send. 
 * Typically, this would be run as a cron job on an hourly basis.
 
+### Web page and block button
+
+`python3 -m ebAlert.webui` serves a page on port 8080 to add, change and delete searches and to manage
+blocked listings. Set `WEB_PASSWORD=...` in `~/.ebalert.env` (you get a login form). The same process listens for
+the "Nicht mehr zeigen" button under each Telegram message: the listing is then suppressed even if the
+seller relists it (same title and location; on Vinted same title and price). Keep it running from cron:
+
+```
+* * * * * /usr/bin/flock -n ~/.ebalert-web.lock /bin/sh -c 'cd ~/ebayKleinanzeigenAlert && exec python3 -m ebAlert.webui >> ~/web.log 2>&1'
+```
+
+Relisted ads (same title and location within `REPEAT_SUPPRESS_DAYS`, default 30) are not sent again
+automatically, unless they got cheaper (sent as price drop). The button is for longer gaps.
+
+After updating the code, run `pkill -f ebAlert.webui`; cron restarts the page with the new code within a minute.
+
 ### Vinted (vinted.de)
 Paste a normal Vinted search URL from your browser, same as for Kleinanzeigen:
 

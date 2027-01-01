@@ -78,6 +78,10 @@ class VintedItem:
         return price
 
     @property
+    def image(self):
+        return (self.raw.get("photo") or {}).get("url")
+
+    @property
     def link(self) -> str:
         url = self.raw.get("url", "")
         return URL_BASE + url if url.startswith("/") else url

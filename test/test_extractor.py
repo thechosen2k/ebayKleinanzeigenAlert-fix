@@ -11,8 +11,8 @@ def test_item_extractor():
 
 
 def test_ebay_item():
-    with open("./test_article.html", "r") as f:
-        soup = BeautifulSoup(f.read())
+    with open("./test_article.html", "r", encoding="UTF-8") as f:
+        soup = BeautifulSoup(f.read(), "html.parser")
         article = soup.find("article")
         item = EbayItem(article)
         print(item)

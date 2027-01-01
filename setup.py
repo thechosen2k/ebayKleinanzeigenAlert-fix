@@ -8,6 +8,7 @@ setup(
         'click>=7.1',
         'requests>=2.31',
         'curl_cffi>=0.7',
+        'flask>=2.2',
         'bs4>=0.0.1',
         'sqlalchemy>=1.4',
         'urllib3>=2.2.0'

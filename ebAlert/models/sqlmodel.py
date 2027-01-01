@@ -25,4 +25,14 @@ class EbayLink(Base):
     link = Column(String)
 
 
+class EbayBlock(Base):
+    __tablename__ = "ebay_block"
+
+    id = Column(Integer, primary_key=True)
+    key = Column(String, unique=True)
+    title = Column(String)
+    link = Column(String)
+    date = Column(DateTime(timezone=True), server_default=func.now())
+
+
 Base.metadata.create_all(engine)
